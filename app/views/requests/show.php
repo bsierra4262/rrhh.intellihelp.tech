@@ -65,6 +65,10 @@ $showDocs = accepts_documents($r) || $docs;
       <?php endif ?>
     </section>
 
+    <?php foreach ($advance ?? [] as $advYear => $advDays): ?>
+      <div class="alert alert-warning"><?= icon('alert') ?><span><b>Vacaciones adelantadas.</b> <?= e(fdays($advDays)) ?> de este pedido son de <?= (int) $advYear ?> y se toman por adelantado, de común acuerdo: en <?= (int) $advYear ?> <?= e(explode(' ', $r['user_name'])[0]) ?> va a tener esos días menos.</span></div>
+    <?php endforeach ?>
+
     <?php if ($can_decide): ?>
     <section class="card card-accent decide" id="decidir">
       <h2><?= icon('check-circle') ?> Tu decisión</h2>

@@ -205,6 +205,8 @@ function request_show(int $id): void
         'balances' => (can_decide($r) || is_hr()) ? balances($owner, $year) : [],
         'vacation_left' => (can_decide($r) && !empty($r['vacation_optional'])) ? vacation_available($owner, $r['start_date'], (int) $r['id']) : null,
         'overlaps' => $overlaps,
+        'advance' => $r['uses_vacation_balance'] && in_array($r['status'], ['approved', 'pending'], true)
+            ? (vacation_allocation((int) $r['user_id'])[(int) $r['id']]['advance'] ?? []) : [],
         'can_decide' => can_decide($r),
         'can_cancel' => can_cancel($r),
         'can_upload' => can_upload($r),

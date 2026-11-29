@@ -507,7 +507,8 @@ function vacation_exit_settlement(array $user): ?array
     $entitled = vacation_entitlement($user, $year);
     $proportional = round($entitled * $worked / $yearDays, 2);
     $carried = vacation_carryover((int) $user['id'], $year - 1);
-    $used = vacation_used((int) $user['id'], $year, "'approved'");
+    // Incluye los días del año siguiente que se usaron por adelantado.
+    $used = vacation_used((int) $user['id'], $year, "'approved'") + vacation_advanced((int) $user['id'], $year + 1, "'approved'");
     $previous = 0.0;
     if ($exit <= "$year-05-31") {
         $previous = max(0, vacation_total($user, $year - 1) - vacation_used((int) $user['id'], $year - 1, "'approved'") - vacation_carryover((int) $user['id'], $year - 1));
@@ -561,7 +562,10 @@ function vacation_used(int $userId, int $year, string $statuses = "'approved'", 
  * Los pedidos se toman en orden de fecha, y los días reprogramados por enfermedad se imputan al
  * año que indica el pedido.
  *
- * @return array<int, array{status: string, years: array<int, float>}> Por pedido, días por año.
+ * Si un pedido supera los días disponibles (RRHH puede cargarlo de común acuerdo), lo que falta se
+ * toma por adelantado del año siguiente, que tendrá esos días menos.
+ *
+ * @return array<int, array{status: string, years: array<int, float>, advance: array<int, float>}> Por pedido, días por año y días adelantados.
  */
 function vacation_allocation(int $userId, ?int $excludeId = null): array
 {
@@ -572,6 +576,12 @@ function vacation_allocation(int $userId, ?int $excludeId = null): array
     $drawn = [];
     $capacity = [];
     $out = [];
+    // Días del año que todavía no se asignaron (descontando los acumulados al año siguiente).
+    $room = function (int $y) use (&$capacity, &$drawn, $user, $userId): float {
+        $capacity[$y] ??= vacation_total($user, $y) - vacation_carryover($userId, $y);
+
+        return $capacity[$y] - ($drawn[$y] ?? 0);
+    };
     foreach (rows("SELECT r.id, r.start_date, r.days, r.status, r.vacation_year FROM leave_requests r JOIN leave_types t ON t.id = r.type_id
         WHERE r.user_id = ? AND (t.uses_vacation_balance = 1 OR r.deduct_vacation = 1) AND r.status IN ('approved','pending')
         ORDER BY r.start_date, r.id", [$userId]) as $r) {
@@ -580,23 +590,45 @@ function vacation_allocation(int $userId, ?int $excludeId = null): array
         }
         $days = (float) $r['days'];
         $year = (int) substr($r['start_date'], 0, 4);
+        $advance = [];
         if ($r['vacation_year'] !== null) {
             $years = [(int) $r['vacation_year'] => $days];
-        } elseif (substr($r['start_date'], 5) <= '04-30') {
-            $prev = $year - 1;
-            $capacity[$prev] ??= vacation_total($user, $prev) - vacation_carryover($userId, $prev);
-            $fromPrev = min($days, max(0, $capacity[$prev] - ($drawn[$prev] ?? 0)));
-            $years = array_filter([$prev => $fromPrev, $year => $days - $fromPrev]);
         } else {
-            $years = [$year => $days];
+            $fromPrev = 0.0;
+            if (substr($r['start_date'], 5) <= '04-30') {
+                $fromPrev = min($days, max(0, $room($year - 1)));
+            }
+            // Lo que supera los días del año se toma por adelantado del año siguiente.
+            $fromYear = min($days - $fromPrev, max(0, $room($year)));
+            $ahead = $days - $fromPrev - $fromYear;
+            $years = array_filter([$year - 1 => $fromPrev, $year => $fromYear, $year + 1 => $ahead]);
+            if ($ahead > 0) {
+                $advance[$year + 1] = $ahead;
+            }
         }
         foreach ($years as $y => $d) {
             $drawn[$y] = ($drawn[$y] ?? 0) + $d;
         }
-        $out[(int) $r['id']] = ['status' => $r['status'], 'years' => $years];
+        $out[(int) $r['id']] = ['status' => $r['status'], 'years' => $years, 'advance' => $advance];
     }
 
     return $out;
+}
+
+/**
+ * Días de vacaciones de un año que ya se usaron por adelantado con pedidos del año anterior.
+ */
+function vacation_advanced(int $userId, int $year, string $statuses = "'approved','pending'"): float
+{
+    $wanted = array_map(fn ($s) => trim($s, " '"), explode(',', $statuses));
+    $sum = 0.0;
+    foreach (vacation_allocation($userId) as $a) {
+        if (in_array($a['status'], $wanted, true)) {
+            $sum += $a['advance'][$year] ?? 0;
+        }
+    }
+
+    return $sum;
 }
 
 /**
@@ -633,6 +665,9 @@ function balances(array $user, int $year): array
         // Hasta el 30 de abril todavía se pueden usar los días del año anterior (art. 154).
         'previous' => $year === (int) date('Y') ? vacation_previous_left($user, date('Y-m-d')) : 0,
         'previous_year' => $year - 1,
+        // Días de este año ya usados por adelantado el año anterior, y del año siguiente usados este año.
+        'advanced' => vacation_advanced((int) $user['id'], $year),
+        'advanced_next' => vacation_advanced((int) $user['id'], $year + 1),
     ];
     foreach (rows('SELECT * FROM leave_types WHERE active = 1 AND max_days_per_year IS NOT NULL AND uses_vacation_balance = 0 ORDER BY sort') as $t) {
         $used = (float) val("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE user_id = ? AND type_id = ? AND YEAR(start_date) = ? AND status IN ('approved','registered')", [$user['id'], $t['id'], $year]);
@@ -724,11 +759,23 @@ function validate_request(array $user, array $type, string $from, string $to, ?i
     if ($type['uses_vacation_balance']) {
         $current = vacation_left($user, $year, $excludeId);
         $previous = vacation_previous_left($user, $from, $excludeId);
-        if ($days > $current + $previous) {
+        $ahead = $days - $current - $previous;
+        if ($ahead > 0) {
+            $next = $year + 1;
             $msg = $previous > 0
                 ? 'No alcanzan los días de vacaciones disponibles: quedan ' . fdays($previous) . ' de ' . ($year - 1) . ' (hasta el 30 de abril) y ' . fdays($current) . ' de ' . $year . '.'
                 : 'No alcanzan los días de vacaciones disponibles de ' . $year . ': quedan ' . fdays($current) . '.';
-            $byHr ? $warnings[] = $msg : $errors[] = $msg;
+            if ($byHr) {
+                $nextLeft = max(0, vacation_left($user, $next, $excludeId) - $ahead);
+                $warnings[] = 'Vacaciones adelantadas: ' . fdays($ahead) . ' son de ' . $next . ' y se toman por adelantado, de común acuerdo. '
+                    . 'En ' . $next . ' van a quedar ' . fdays($nextLeft) . ' de ' . fdays(vacation_total($user, $next)) . '.';
+            } else {
+                $errors[] = $msg . ' Usar días de ' . $next . ' por adelantado solo se puede de común acuerdo: lo carga Recursos Humanos.';
+            }
+        } elseif (substr($from, 5) > '04-30' && substr($from, 5) < '10-01') {
+            // Días del año tomados antes de su período de goce (del 1 de octubre al 30 de abril).
+            $warnings[] = 'Son días de ' . $year . ' que se toman antes de su período, que empieza el 1 de octubre: después de estas vacaciones quedan '
+                . fdays(max(0, $current - $days)) . ' de ' . $year . ' para el período.';
         }
     } elseif ($type['max_days_per_year']) {
         $used = days_used((int) $user['id'], (int) $type['id'], $year, $excludeId);
