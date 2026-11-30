@@ -104,6 +104,8 @@ Los pedidos fuera del período habitual, como días sueltos, una semana y unos d
 - **Enfermedad durante las vacaciones:** se puede informar aunque la persona esté de vacaciones. Las vacaciones terminan el día anterior y los días restantes quedan para reprogramar, sin completar la semana, hasta el 30 de abril siguiente. Se avisa a la persona, a quien autoriza y a RRHH.
 - **Pago (arts. 156 y 162):** las vacaciones no se pagan en dinero. Al cargar la fecha de egreso, la ficha calcula los días a liquidar: el proporcional del año y, si el egreso es antes del 31 de mayo, los no gozados del año anterior.
 
+<p align="center"><img src="docs/screenshots/vacaciones-adelantadas.png" alt="Solicitud con vacaciones adelantadas del año siguiente" width="100%"></p>
+
 <table>
   <tr>
     <td width="50%"><b>Ficha: vacaciones según la ley</b><br><img src="docs/screenshots/ficha-vacaciones-ley.png" alt="Acumulación por acuerdo y liquidación por egreso en la ficha"></td>
