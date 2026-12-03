@@ -768,10 +768,12 @@ function payslip_stamp(string $original, array $lines, ?string $signature = null
                     $lines = str_replace(['Firmado electrónicamente en el Portal de RRHH', 'Código de verificación:'], ['Firmado electrónicamente · Portal RRHH', 'Código:'], $lines);
                 }
             } elseif ($info) {
-                // Formato actual con firma manuscrita: el texto en una columna a la izquierda del
-                // recuadro y la firma a la derecha, completa y apoyada en la línea.
-                [$rx, $rw, $ry, $lh, $fs] = [0.737, 0.131, 0.897, 2.9, 6.2];
-                [$lx0, $lx1, $lineY, $maxH] = [0.870, 0.984, 0.9716, 16.0];
+                // Formato actual con firma manuscrita, igual que el anterior: la firma sola en el
+                // recuadro, centrada y apoyada en la línea, y el texto completo en la franja libre de
+                // arriba (la mitad derecha de la fila «Los haberes se depositarán…»).
+                [$rx, $rw, $lh, $fs] = [0.828, 0.152, 2.2, 5.4];
+                $ry = 0.812 - 2.5 * $lh / $s['height'];
+                [$lx0, $lx1, $lineY, $maxH] = [0.78, 0.94, 0.9716, 16.0];
             } else {
                 // Formato actual: dentro del recuadro «FIRMA DEL EMPLEADO», bajo la leyenda «Recibí…».
                 [$rx, $rw, $ry, $lh, $fs] = [0.735, 0.25, 0.897, 2.9, 6.2];
