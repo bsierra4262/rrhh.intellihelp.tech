@@ -27,3 +27,24 @@ RRHH-*/
 
 # Vistas previas locales para revisar (se borran después)
 /VISTA-*.png
+
+# Archivos sueltos en la raíz con datos personales (recibos, firmas, planillas, fotos): van en privado/
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.heic
+/*.xlsx
+/*.xls
+/*.csv
+/*.docx
+/FIRMA*
+
+# Variables de entorno y registros locales
+.env
+.env.*
+*.log
+
+# Archivos locales del asistente de memoria (MemPalace)
+mempalace.yaml
+entities.json
