@@ -736,30 +736,47 @@ function payslip_stamp(string $original, array $lines, ?string $signature = null
     } catch (Throwable) {
         $old = false;
     }
-    // [x, ancho, y] relativos a la hoja, alto de línea (mm) y cuerpo de letra: siempre sobre la línea
-    // de «FIRMA DEL EMPLEADO», como la firma del empleador en su copia.
-    [$rx, $rw, $ry, $lh, $fs] = $old ? [0.855, 0.118, 0.935, 1.62, 4.5] : [0.735, 0.25, 0.897, 2.9, 6.2];
-    if ($old) {
-        // En el formato anterior el espacio sobre la línea es angosto: textos más cortos.
-        $lines = str_replace(['Firmado electrónicamente en el Portal de RRHH', 'Código de verificación:'], ['Firmado electrónicamente · Portal RRHH', 'Código:'], $lines);
-    }
     $pdf = new \setasign\Fpdi\Fpdi();
     // El sello va cerca del borde inferior: sin salto de página automático.
     $pdf->SetAutoPageBreak(false);
     $n = $pdf->setSourceFile($tmp);
+    $info = $signature ? @getimagesize($signature) : false;
     for ($i = 1; $i <= $n; $i++) {
         $tpl = $pdf->importPage($i);
         $s = $pdf->getTemplateSize($tpl);
         $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
         $pdf->useTemplate($tpl);
         if ($i === 1) {
-            // Formato actual con firma manuscrita: el texto pasa a una columna a la izquierda del
-            // recuadro y la firma ocupa la derecha, completa y apoyada en la línea. El formato anterior
-            // (recibos hasta junio de 2026) no tiene lugar libre: lleva solo el texto.
-            $signed = $signature && !$old && ($info = @getimagesize($signature));
-            if ($signed) {
-                [$rx, $rw] = [0.737, 0.131];
-                [$lx0, $lx1, $ly, $maxH] = [0.870, 0.984, 0.9716, 16.0];
+            // Medidas relativas a la hoja: [x, ancho, y] del texto, alto de línea (mm) y cuerpo de
+            // letra; [x inicial, x final, y] de la línea «FIRMA DEL EMPLEADO» y alto máximo de la firma.
+            if ($old) {
+                // Formato anterior: original y duplicado en la misma hoja; se firma el duplicado.
+                // El estudio lo emitió en A4 y, en abril y mayo de 2026, en hoja Carta (más alta):
+                // la línea de firma y la franja libre del duplicado están en otra altura.
+                $letter = $s['height'] > 213;
+                $lineY = $letter ? 0.9365 : 0.978;
+                [$lx0, $lx1, $maxH] = [0.855, 0.973, 9.0];
+                if ($info) {
+                    // La firma manuscrita va sobre la línea y el texto completo en la franja libre de
+                    // arriba (bajo «SON PESOS»), a la derecha del duplicado.
+                    [$rx, $rw, $lh, $fs] = [0.835, 0.145, 1.9, 5.0];
+                    $ry = ($letter ? 0.854 : 0.8825) - 2.5 * $lh / $s['height'];
+                } else {
+                    // Sin firma manuscrita, el texto ocupa el espacio sobre la línea: textos más cortos.
+                    [$rx, $rw, $lh, $fs] = [0.855, 0.118, 1.62, 4.5];
+                    $ry = $lineY - (5 * $lh + 0.6) / $s['height'];
+                    $lines = str_replace(['Firmado electrónicamente en el Portal de RRHH', 'Código de verificación:'], ['Firmado electrónicamente · Portal RRHH', 'Código:'], $lines);
+                }
+            } elseif ($info) {
+                // Formato actual con firma manuscrita: el texto en una columna a la izquierda del
+                // recuadro y la firma a la derecha, completa y apoyada en la línea.
+                [$rx, $rw, $ry, $lh, $fs] = [0.737, 0.131, 0.897, 2.9, 6.2];
+                [$lx0, $lx1, $lineY, $maxH] = [0.870, 0.984, 0.9716, 16.0];
+            } else {
+                // Formato actual: dentro del recuadro «FIRMA DEL EMPLEADO», bajo la leyenda «Recibí…».
+                [$rx, $rw, $ry, $lh, $fs] = [0.735, 0.25, 0.897, 2.9, 6.2];
+            }
+            if ($info) {
                 $maxW = ($lx1 - $lx0) * $s['width'];
                 $h = $maxH;
                 $w = $h * $info[0] / $info[1];
@@ -767,7 +784,7 @@ function payslip_stamp(string $original, array $lines, ?string $signature = null
                     $w = $maxW;
                     $h = $w * $info[1] / $info[0];
                 }
-                $pdf->Image($signature, ($lx0 + $lx1) / 2 * $s['width'] - $w / 2, $ly * $s['height'] - $h * 0.97, $w, $h, 'PNG');
+                $pdf->Image($signature, ($lx0 + $lx1) / 2 * $s['width'] - $w / 2, $lineY * $s['height'] - $h * 0.97, $w, $h, 'PNG');
             }
             $x = $s['width'] * $rx;
             $y = $s['height'] * $ry;
