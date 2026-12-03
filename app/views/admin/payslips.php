@@ -14,7 +14,7 @@ $periodLabel = function (string $p): string {
 
 <section class="card">
   <div class="card-head"><h2><?= icon('download') ?> Cargar recibos</h2></div>
-  <p class="muted">Subí uno o varios PDF: un recibo por persona (por ejemplo, «20.Junio 2026 Brian Sierra.pdf») o el archivo del mes con todos los recibos. El portal lee de cada uno el CUIL, el nombre, el período y el neto, lo asigna a la persona y lo guarda en <b>LEGAJOS ELECTRONICOS / grupo / NOMBRE / Recibos de Sueldo / año</b>. Cada persona recibe el aviso en el portal y por correo para verlo y firmarlo.</p>
+  <p class="muted">Subí uno o varios PDF: un recibo por persona (por ejemplo, «Junio 2026 Nombre Apellido.pdf») o el archivo del mes con todos los recibos. El portal lee de cada uno el CUIL, el nombre, el período y el neto, lo asigna a la persona y lo guarda en <b>LEGAJOS ELECTRONICOS / grupo / NOMBRE / Recibos de Sueldo / año</b>. Cada persona recibe el aviso en el portal y por correo para verlo y firmarlo.</p>
   <p class="muted">Solo se cargan los recibos de quienes están dados de alta en el portal; el resto se informa al terminar. Cuando esa persona tenga su ficha, volvé a subir el mismo archivo: los recibos que ya estaban no se duplican ni se avisan de nuevo.</p>
   <form method="post" action="<?= url('/admin/recibos') ?>" enctype="multipart/form-data" class="form inline-form">
     <?= csrf_field() ?>

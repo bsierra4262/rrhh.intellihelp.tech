@@ -6,7 +6,7 @@
  * Recibos de sueldo: carga, identificación, guardado en el legajo y firma de conformidad.
  *
  * Toma los recibos tal como los emite el estudio contable (un PDF por persona, como
- * «20.Junio 2026 Brian Sierra.pdf», o uno con todos los del mes). De cada página lee legajo,
+ * «Junio 2026 Nombre Apellido.pdf», o uno con todos los del mes). De cada página lee legajo,
  * apellido y nombre, CUIL, período, fecha de pago y neto; identifica a la persona por su CUIL (o
  * por su nombre la primera vez, y entonces le guarda el CUIL en la ficha) y guarda el recibo en
  * su legajo electrónico: LEGAJOS ELECTRONICOS / grupo / NOMBRE / Recibos de Sueldo / AAAA.
