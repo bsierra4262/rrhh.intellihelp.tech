@@ -63,7 +63,7 @@ function admin_payslips_upload(): void
     }
     @set_time_limit(300);
     $res = payslips_import($_FILES['files'] ?? [], (int) $me['id']);
-    if (!$res['ok'] && !$res['errors']) {
+    if (!$res['ok'] && !$res['errors'] && !$res['skipped']) {
         flash('error', 'Elegí uno o más recibos en PDF.');
     }
     if ($res['ok']) {
@@ -72,7 +72,10 @@ function admin_payslips_upload(): void
     foreach (array_slice($res['errors'], 0, 8) as $e) {
         flash('error', $e);
     }
-    log_line('payslips.log', $me['name'] . ' cargó ' . count($res['ok']) . ' recibo(s); ' . count($res['errors']) . ' con problemas.');
+    foreach (array_slice($res['skipped'], 0, 12) as $e) {
+        flash('info', $e);
+    }
+    log_line('payslips.log', $me['name'] . ' cargó ' . count($res['ok']) . ' recibo(s); ' . count($res['errors']) . ' con problemas; ' . count($res['skipped']) . ' sin cargar (ya estaban o sin alta).');
     redirect('/admin/recibos');
 }
 
@@ -103,6 +106,7 @@ function admin_payslip_assign(int $id): void
     if ($sync) {
         update('users', (int) $u['id'], $sync);
     }
+    payslip_notify($u, $p);
     flash('success', "Recibo de {$p['label']} asignado a {$u['name']} y guardado en su legajo.");
     redirect('/admin/recibos');
 }

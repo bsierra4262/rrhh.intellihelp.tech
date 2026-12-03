@@ -140,7 +140,15 @@ function payslip_parse(string $text): array
     } elseif (($a = strpos($t, 'IMPORTE EN LETRAS')) !== false && ($b = strpos($t, 'TOTAL NETO', $a)) !== false) {
         preg_match_all('/\d{1,3}(?:\.\d{3})*,\d{2}/', substr($t, $a, $b - $a), $mm);
         $v = array_map('parse_amount', $mm[0]);
-        if ($v) {
+        // El importe en letras («Un Millón Quinientos Treinta Mil Seiscientos Ochenta y Uno») es el
+        // neto que se paga: si está, se toma el total que coincide con él (incluye el redondeo).
+        $words = amount_in_words(substr($t, max(0, $a - 400), 400));
+        foreach ($v as $x) {
+            if ($words !== null && abs($x - $words) < 0.995) {
+                $out['net'] = $x;
+            }
+        }
+        if ($v && $out['net'] === null) {
             // El mayor de los totales es el remunerativo; se busca no remunerativo, descuentos y neto.
             $r = array_search(max($v), $v, true);
             $n = count($v);
@@ -157,6 +165,59 @@ function payslip_parse(string $text): array
     }
 
     return $out;
+}
+
+/**
+ * Importe escrito en letras al final de un texto: «Un Millón Trescientos Veintiocho Mil» → 1328000.
+ *
+ * Toma las últimas palabras numéricas seguidas antes de «Los haberes» o del final del texto, y
+ * suma los centavos si vienen como «con 33/100». Devuelve null si no hay un importe en letras.
+ */
+function amount_in_words(string $text): ?float
+{
+    static $n = [
+        'un' => 1, 'uno' => 1, 'una' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9,
+        'diez' => 10, 'once' => 11, 'doce' => 12, 'trece' => 13, 'catorce' => 14, 'quince' => 15, 'dieciseis' => 16, 'diecisiete' => 17, 'dieciocho' => 18, 'diecinueve' => 19,
+        'veinte' => 20, 'veintiun' => 21, 'veintiuno' => 21, 'veintidos' => 22, 'veintitres' => 23, 'veinticuatro' => 24, 'veinticinco' => 25, 'veintiseis' => 26, 'veintisiete' => 27, 'veintiocho' => 28, 'veintinueve' => 29,
+        'treinta' => 30, 'cuarenta' => 40, 'cincuenta' => 50, 'sesenta' => 60, 'setenta' => 70, 'ochenta' => 80, 'noventa' => 90,
+        'cien' => 100, 'ciento' => 100, 'doscientos' => 200, 'trescientos' => 300, 'cuatrocientos' => 400, 'quinientos' => 500, 'seiscientos' => 600, 'setecientos' => 700, 'ochocientos' => 800, 'novecientos' => 900,
+    ];
+    $plain = strtolower(strtr($text, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u']));
+    $cut = strpos($plain, 'los haberes');
+    $plain = $cut !== false ? substr($plain, 0, $cut) : $plain;
+    $cents = preg_match('/con\s+(\d{1,2})\s*\/\s*100\s*$/', trim($plain), $c) ? (int) $c[1] / 100 : 0;
+    if ($cents) {
+        $plain = substr(trim($plain), 0, -strlen($c[0]));
+    }
+    // Palabras numéricas seguidas, de atrás para adelante.
+    $tokens = preg_split('/\s+/', trim($plain)) ?: [];
+    $run = [];
+    for ($i = count($tokens) - 1; $i >= 0; $i--) {
+        $w = $tokens[$i];
+        if (isset($n[$w]) || in_array($w, ['y', 'mil', 'millon', 'millones'], true)) {
+            array_unshift($run, $w);
+        } else {
+            break;
+        }
+    }
+    if (!array_filter($run, fn ($w) => isset($n[$w]) || $w !== 'y')) {
+        return null;
+    }
+    $total = 0;
+    $current = 0;
+    foreach ($run as $w) {
+        if (isset($n[$w])) {
+            $current += $n[$w];
+        } elseif ($w === 'mil') {
+            $total += max(1, $current) * 1000;
+            $current = 0;
+        } elseif ($w === 'millon' || $w === 'millones') {
+            $total += max(1, $current) * 1000000;
+            $current = 0;
+        }
+    }
+
+    return $total + $current + $cents;
 }
 
 /**
@@ -324,15 +385,16 @@ function payslip_store(string $content, array $data, string $fileName, ?array $u
 {
     $hash = hash('sha256', $content);
     if ($dup = row('SELECT id FROM payslips WHERE sha256 = ?', [$hash])) {
-        return [null, "«{$fileName}»: ya estaba cargado (recibo #{$dup['id']})."];
+        return [0, "«{$fileName}»: ya estaba cargado (recibo #{$dup['id']})."];
     }
     if (!$data['period']) {
         return [null, "«{$fileName}»: no se reconoce el período del recibo."];
     }
-    if ($user && ($prev = row("SELECT id, signed_at FROM payslips WHERE user_id = ? AND period = ? AND kind = ?", [$user['id'], $data['period'], $data['kind']]))) {
-        if ($prev['signed_at']) {
-            return [null, "«{$fileName}»: {$user['name']} ya firmó el recibo de {$data['label']}. Para reemplazarlo, eliminalo primero."];
-        }
+    // Ya tiene el recibo de ese período: no se reemplaza ni se vuelve a avisar (al separar un PDF
+    // de nuevo el archivo cambia, así que se compara por persona y período). Para corregir un
+    // recibo, primero se elimina el anterior.
+    if ($user && ($prev = row('SELECT id, signed_at FROM payslips WHERE user_id = ? AND period = ? AND kind = ?', [$user['id'], $data['period'], $data['kind']]))) {
+        return [0, "{$data['label']} de {$user['name']}: ya estaba cargado" . ($prev['signed_at'] ? ' y firmado' : '') . ' (recibo #' . $prev['id'] . '). Para reemplazarlo, eliminalo primero.'];
     }
     // Firma digital de la empresa: un recibo alterado después de firmado no se carga.
     $sig = $data['_sig'] ?? pdf_signature_info($content);
@@ -353,13 +415,6 @@ function payslip_store(string $content, array $data, string $fileName, ?array $u
     $file = drive_put($content, 'application/pdf', $fileName, $folder, $err);
     if (!$file) {
         return [null, "«{$fileName}»: no se pudo guardar en Drive. " . $err];
-    }
-    if (!empty($prev)) {
-        $old = row('SELECT drive_id FROM payslips WHERE id = ?', [$prev['id']]);
-        if ($old['drive_id'] !== $file['id']) {
-            drive_delete($old['drive_id']);
-        }
-        q('DELETE FROM payslips WHERE id = ?', [$prev['id']]);
     }
     $id = insert('payslips', [
         'user_id' => $user['id'] ?? null,
@@ -400,13 +455,67 @@ function payslip_store(string $content, array $data, string $fileName, ?array $u
 }
 
 /**
- * Procesa los archivos subidos: separa los recibos, identifica a cada persona y los guarda.
+ * Avisa a la persona que tiene un recibo nuevo para ver y firmar: en el portal y por correo.
  *
- * @return array{ok: string[], errors: string[]}
+ * El correo no lleva importes (puede leerlo otra persona); solo el período y el enlace al portal.
+ * No se avisa mientras «Mis recibos» esté habilitado solo para administradores.
+ */
+function payslip_notify(array $user, array $p): void
+{
+    if (!payslips_enabled_for($user) || empty($user['active'])) {
+        return;
+    }
+    $title = 'Tenés un nuevo recibo de sueldo: ' . $p['label'];
+    $intro = 'Ya está disponible tu recibo de sueldo de <b>' . e($p['label']) . '</b>. Podés verlo, descargarlo y firmarlo en el portal, '
+        . 'de conformidad o en disconformidad (LCT arts. 138 a 146).';
+    insert('notifications', ['user_id' => $user['id'], 'request_id' => null, 'title' => mb_substr($title, 0, 200), 'body' => mb_substr(strip_tags($intro), 0, 500), 'link' => '/recibos']);
+    if (!empty($user['notify_email'])) {
+        $err = null;
+        $html = mail_template('Nuevo recibo de sueldo', $intro, [['Recibo', e($p['label'])], ['Empresa', 'INTELLIHELP SA']], ['Ver y firmar mi recibo', url('/recibos')]);
+        if (!send_mail($user['email'], $title, $html, [], null, $err)) {
+            log_line('payslips.log', "No se pudo avisar a {$user['email']} del recibo #{$p['id']}: $err");
+        }
+    }
+}
+
+/**
+ * Asigna a la persona los recibos que se cargaron sin asignar con su CUIL y los pasa a su legajo.
+ *
+ * @return int Cantidad de recibos asignados.
+ */
+function payslips_claim(array $user): int
+{
+    if (empty($user['cuil'])) {
+        return 0;
+    }
+    $n = 0;
+    foreach (rows('SELECT * FROM payslips WHERE user_id IS NULL AND cuil = ? ORDER BY period', [$user['cuil']]) as $p) {
+        $err = null;
+        $folder = payslip_folder($user, substr($p['period'], 0, 4), $err);
+        if (!$folder || !drive_move($p['drive_id'], $folder, $err)) {
+            log_line('payslips.log', "No se pudo pasar el recibo #{$p['id']} al legajo de {$user['name']}: " . ($err ?: 'sin legajo electrónico.'));
+            continue;
+        }
+        update('payslips', (int) $p['id'], ['user_id' => $user['id']]);
+        if (empty($user['legajo_nro']) && $p['legajo']) {
+            update('users', (int) $user['id'], ['legajo_nro' => $p['legajo']]);
+        }
+        payslip_notify($user, $p);
+        $n++;
+    }
+
+    return $n;
+}
+
+/**
+ * Procesa los archivos subidos: separa los recibos, identifica a cada persona y los guarda en su
+ * legajo, avisándole que tiene un recibo nuevo.
+ *
+ * @return array{ok: string[], errors: string[], skipped: string[]}
  */
 function payslips_import(array $files, int $uploadedBy): array
 {
-    $res = ['ok' => [], 'errors' => []];
+    $res = ['ok' => [], 'errors' => [], 'skipped' => []];
     $count = is_array($files['name'] ?? null) ? count($files['name']) : 0;
     for ($i = 0; $i < $count; $i++) {
         $name = basename((string) $files['name'][$i]);
@@ -446,11 +555,22 @@ function payslips_import(array $files, int $uploadedBy): array
                 $g['data']['_sig'] = $sigAll;
             }
             $user = payslip_match_user($g['data']);
+            // Solo se cargan los recibos de quienes están dados de alta en el portal: el resto se
+            // informa y se carga al volver a subir el archivo cuando la persona tenga su ficha.
+            if (!$user) {
+                $d = $g['data'];
+                $res['skipped'][] = trim(($d['label'] ?: 'Recibo') . ' de ' . ($d['name'] ?: 'persona sin identificar')) . ($d['cuil'] ? " (CUIL {$d['cuil']})" : '')
+                    . ': no está dado de alta en el portal, no se cargó. Cuando tenga su ficha, volvé a subir el archivo.';
+                continue;
+            }
             // Un recibo por archivo conserva el nombre del estudio; si venían varios, se nombra cada uno.
             $fileName = $single ? $name : trim(($g['data']['label'] ?: 'Recibo') . ' ' . ($user['name'] ?? $g['data']['name'] ?? '')) . '.pdf';
             $content = $single ? (string) file_get_contents($tmp) : pdf_pages($tmp, $g['pages']);
             [$id, $msg] = payslip_store($content, $g['data'], $fileName, $user, $uploadedBy);
-            $res[$id ? 'ok' : 'errors'][] = $msg;
+            $res[$id ? 'ok' : ($id === 0 ? 'skipped' : 'errors')][] = $msg;
+            if ($id && $user) {
+                payslip_notify($user, row('SELECT * FROM payslips WHERE id = ?', [$id]));
+            }
         }
     }
 

@@ -187,6 +187,10 @@ function admin_user_save(int $id = 0): void
             flash('success', 'Persona creada.');
         }
     }
+    // Recibos que se cargaron sin asignar con el CUIL de esta persona: pasan a su legajo.
+    if (!empty($data['cuil']) && ($claimed = payslips_claim(row('SELECT * FROM users WHERE id = ?', [$id])))) {
+        flash('success', "Se asignaron {$claimed} recibo(s) de sueldo que esperaban su CUIL.");
+    }
     forget_input();
     redirect("/admin/usuarios/$id");
 }
