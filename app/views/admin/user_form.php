@@ -168,7 +168,27 @@ $catOther = $cat !== '' && !in_array($cat, $catList, true);
 </section>
 <?php endif ?>
 
-<?php if ($u): ?>
+<?php if ($u): $sigFile = user_signature_file((int) $u['id']); ?>
+<section class="card" id="firma">
+  <div class="card-head"><h2><?= icon('edit') ?> Firma manuscrita</h2></div>
+  <p class="muted">Se agrega sobre la línea «FIRMA DEL EMPLEADO» cuando <?= e(explode(' ', $u['name'])[0]) ?> firma sus recibos en el portal, junto al texto de la firma electrónica. Se guarda en el servidor del portal: no es pública ni se comparte.</p>
+  <?php if ($sigFile): ?>
+    <div class="sig-preview"><img src="<?= url('/admin/usuarios/' . $u['id'] . '/firma') ?>?v=<?= filemtime($sigFile) ?>" alt="Firma de <?= e($u['name']) ?>"></div>
+  <?php else: ?>
+    <p><b>Todavía no tiene firma cargada:</b> sus recibos llevan solo el texto de la firma electrónica.</p>
+  <?php endif ?>
+  <form method="post" action="<?= url('/admin/usuarios/' . $u['id'] . '/firma') ?>" enctype="multipart/form-data" class="form inline-form">
+    <?= csrf_field() ?>
+    <label class="field grow"><span><?= $sigFile ? 'Reemplazar la firma' : 'Foto o escaneo de la firma' ?></span><input type="file" name="firma" accept="image/png,image/jpeg,image/webp" required></label>
+    <button class="btn btn-primary"><?= icon('check', 16) ?> Guardar firma</button>
+  </form>
+  <small class="muted">Una foto o escaneo de la firma en tinta oscura sobre papel blanco: el portal quita el fondo y las sombras.</small>
+  <?php if ($sigFile): ?>
+    <form method="post" action="<?= url('/admin/usuarios/' . $u['id'] . '/firma') ?>" class="sig-remove"><?= csrf_field() ?><input type="hidden" name="remove" value="1">
+      <button class="btn btn-ghost btn-sm" data-confirm="¿Quitar la firma de <?= e($u['name']) ?>? Los recibos que firme desde ahora llevan solo el texto."><?= icon('x', 16) ?> Quitar firma</button></form>
+  <?php endif ?>
+</section>
+
 <section class="card">
   <div class="card-head"><h2><?= icon('sun') ?> Vacaciones según la ley</h2></div>
   <?php if ($summerDue): ?>

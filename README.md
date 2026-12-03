@@ -153,7 +153,13 @@ Los recibos se cargan tal como los emite el estudio contable y se muestran firma
 
 Al cargarse, cada persona recibe el aviso en el portal y un correo «Tenés un nuevo recibo de sueldo», sin importes, con el enlace para verlo y firmarlo.
 
-En **Mis recibos** cada persona ve, descarga y firma sus recibos de conformidad o en disconformidad, con el motivo (LCT arts. 138 a 146). El portal estampa la firma electrónica en el recuadro «FIRMA DEL EMPLEADO», con fecha, hora y código de verificación del archivo original, y guarda la copia firmada junto al original. «Mis recibos» está habilitado para todo el personal; se puede limitar a los administradores desde Configuración.
+En **Mis recibos** cada persona ve, descarga y firma sus recibos de conformidad o en disconformidad, con el motivo (LCT arts. 138 a 146). El portal estampa la firma electrónica en el recuadro «FIRMA DEL EMPLEADO», con fecha, hora y código de verificación del archivo original, y guarda la copia firmada junto al original.
+
+**Firma manuscrita:** en la ficha de cada persona, RRHH carga una foto o escaneo de su firma. El portal quita el papel y las sombras, deja solo el trazo con fondo transparente y la guarda en el almacenamiento privado del servidor: no es pública, no va a Drive ni al repositorio. Cuando la persona firma un recibo, su firma se agrega apoyada en la línea «FIRMA DEL EMPLEADO», y el texto de la firma electrónica pasa a una columna a su izquierda, con el mismo contenido. Los recibos del formato anterior (hasta junio de 2026) no tienen lugar libre y llevan solo el texto. Sin firma cargada, el recibo se firma igual que antes.
+
+<p align="center"><img src="docs/screenshots/ficha-firma.png" alt="Firma manuscrita en la ficha de una persona (firma de demostración)" width="80%"></p>
+
+**Quién ve los recibos:** cada persona ve y descarga solo los suyos, desde el portal, que los trae de Drive sin mostrar el enlace del archivo. Los administradores ven todos. En Google Drive, las carpetas de legajos y liquidaciones solo están compartidas con las personas que administran el portal: no son públicas ni tienen enlace para compartir. «Mis recibos» está habilitado para todo el personal; se puede limitar a los administradores desde Configuración.
 
 Si el recibo llega con la **firma digital de la empresa** (PAdES), el portal la verifica al cargarlo: que el archivo no se haya modificado después de firmado y que el certificado pertenezca a un certificador licenciado (AC Raíz de la República Argentina, en `app/certs`). Un recibo alterado no se carga. En ese caso la conformidad del trabajador queda en una **constancia aparte**, que identifica el recibo por su código SHA-256, para no alterar la firma de la empresa.
 

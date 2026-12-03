@@ -455,6 +455,117 @@ function payslip_store(string $content, array $data, string $fileName, ?array $u
 }
 
 /**
+ * Archivo de la firma manuscrita de una persona (PNG con fondo transparente), o null si no tiene.
+ *
+ * Se guarda en el almacenamiento privado del portal (no es público ni va al repositorio) y se
+ * agrega sobre la línea «FIRMA DEL EMPLEADO» cuando la persona firma un recibo.
+ */
+function user_signature_file(int $userId): ?string
+{
+    $f = STORAGE . "/firmas/$userId.png";
+
+    return is_file($f) ? $f : null;
+}
+
+/**
+ * Limpia la imagen de una firma (foto o escaneo): quita el papel y las sombras, deja solo el trazo
+ * con fondo transparente y recorta los bordes.
+ *
+ * @return string|null PNG listo para el recibo, o null si la imagen no se puede leer o no tiene trazo.
+ */
+function signature_clean(string $bytes): ?string
+{
+    $src = @imagecreatefromstring($bytes);
+    if (!$src) {
+        return null;
+    }
+    $w = imagesx($src);
+    $h = imagesy($src);
+    if (max($w, $h) > 700) {
+        $k = 700 / max($w, $h);
+        $src = imagescale($src, (int) round($w * $k), (int) round($h * $k), IMG_BICUBIC);
+        $w = imagesx($src);
+        $h = imagesy($src);
+    }
+    // Una imagen con transparencia se apoya sobre blanco.
+    $im = imagecreatetruecolor($w, $h);
+    imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
+    imagecopy($im, $src, 0, 0, 0, 0, $w, $h);
+    // Fondo estimado: la imagen muy reducida y vuelta a ampliar (borra el trazo y conserva sombras).
+    $sw = max(4, intdiv($w, 24));
+    $sh = max(4, intdiv($h, 24));
+    $bg = imagescale(imagescale($im, $sw, $sh, IMG_BILINEAR_FIXED), $w, $h, IMG_BILINEAR_FIXED);
+    $alpha = [];
+    $sum = [0, 0, 0];
+    $cnt = 0;
+    [$x0, $y0, $x1, $y1] = [$w, $h, -1, -1];
+    for ($y = 0; $y < $h; $y++) {
+        for ($x = 0; $x < $w; $x++) {
+            $c = imagecolorat($im, $x, $y);
+            $r = ($c >> 16) & 255;
+            $g = ($c >> 8) & 255;
+            $b = $c & 255;
+            $gray = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+            $cb = imagecolorat($bg, $x, $y);
+            $bgray = max(1, 0.299 * (($cb >> 16) & 255) + 0.587 * (($cb >> 8) & 255) + 0.114 * ($cb & 255));
+            $dark = 255 - min(255, $gray / $bgray * 255);
+            $a = (int) max(0, min(255, ($dark - 30) * 255 / 70));
+            $alpha[$y * $w + $x] = $a;
+            if ($a > 120) {
+                $sum[0] += $r;
+                $sum[1] += $g;
+                $sum[2] += $b;
+                $cnt++;
+            }
+            if ($a > 60) {
+                $x0 = min($x0, $x);
+                $y0 = min($y0, $y);
+                $x1 = max($x1, $x);
+                $y1 = max($y1, $y);
+            }
+        }
+    }
+    if ($cnt < 20) {
+        return null;
+    }
+    // Color de la tinta: el del trazo, más intenso.
+    [$ir, $ig, $ib] = array_map(fn ($v) => (int) ($v / $cnt * 0.45), $sum);
+    $pad = 6;
+    $x0 = max(0, $x0 - $pad);
+    $y0 = max(0, $y0 - $pad);
+    $x1 = min($w - 1, $x1 + $pad);
+    $y1 = min($h - 1, $y1 + $pad);
+    $ow = $x1 - $x0 + 1;
+    $oh = $y1 - $y0 + 1;
+    // Trazo engrosado (el mayor de cada punto y sus vecinos) para que se vea como birome en el recibo.
+    $thick = [];
+    for ($y = $y0; $y <= $y1; $y++) {
+        for ($x = $x0; $x <= $x1; $x++) {
+            $m = 0;
+            for ($dy = -1; $dy <= 1; $dy++) {
+                for ($dx = -1; $dx <= 1; $dx++) {
+                    $m = max($m, $alpha[(min($h - 1, max(0, $y + $dy))) * $w + min($w - 1, max(0, $x + $dx))]);
+                }
+            }
+            $thick[($y - $y0) * $ow + $x - $x0] = min(255, (int) ($m * 1.35));
+        }
+    }
+    $out = imagecreatetruecolor($ow, $oh);
+    imagealphablending($out, false);
+    imagesavealpha($out, true);
+    for ($y = 0; $y < $oh; $y++) {
+        for ($x = 0; $x < $ow; $x++) {
+            $a = $thick[$y * $ow + $x];
+            imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, $ir, $ig, $ib, 127 - intdiv($a, 2)));
+        }
+    }
+    ob_start();
+    imagepng($out, null, 9);
+
+    return (string) ob_get_clean();
+}
+
+/**
  * Avisa a la persona que tiene un recibo nuevo para ver y firmar: en el portal y por correo.
  *
  * El correo no lleva importes (puede leerlo otra persona); solo el período y el enlace al portal.
@@ -601,7 +712,7 @@ function payslip_sign(array $p, array $user, bool $agree, string $comment, ?stri
         $when . ' · ' . ($agree ? 'CONFORME' : 'EN DISCONFORMIDAD'),
         'Código de verificación: ' . strtoupper(substr($p['sha256'], 0, 16)),
         PAYSLIP_VERIFY_TEXT,
-    ]);
+    ], user_signature_file((int) $user['id']));
 
     return payslip_sign_record($p, $user, $agree, $comment, $stamped, ' (firmado).pdf', $error);
 }
@@ -613,7 +724,7 @@ function payslip_sign(array $p, array $user, bool $agree, string $comment, ?stri
  *
  * @param string[] $lines Líneas del sello.
  */
-function payslip_stamp(string $original, array $lines): string
+function payslip_stamp(string $original, array $lines, ?string $signature = null): string
 {
     $tmp = tempnam(sys_get_temp_dir(), 'rec');
     file_put_contents($tmp, $original);
@@ -642,6 +753,22 @@ function payslip_stamp(string $original, array $lines): string
         $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
         $pdf->useTemplate($tpl);
         if ($i === 1) {
+            // Formato actual con firma manuscrita: el texto pasa a una columna a la izquierda del
+            // recuadro y la firma ocupa la derecha, completa y apoyada en la línea. El formato anterior
+            // (recibos hasta junio de 2026) no tiene lugar libre: lleva solo el texto.
+            $signed = $signature && !$old && ($info = @getimagesize($signature));
+            if ($signed) {
+                [$rx, $rw] = [0.737, 0.131];
+                [$lx0, $lx1, $ly, $maxH] = [0.870, 0.984, 0.9716, 16.0];
+                $maxW = ($lx1 - $lx0) * $s['width'];
+                $h = $maxH;
+                $w = $h * $info[0] / $info[1];
+                if ($w > $maxW) {
+                    $w = $maxW;
+                    $h = $w * $info[1] / $info[0];
+                }
+                $pdf->Image($signature, ($lx0 + $lx1) / 2 * $s['width'] - $w / 2, $ly * $s['height'] - $h * 0.97, $w, $h, 'PNG');
+            }
             $x = $s['width'] * $rx;
             $y = $s['height'] * $ry;
             $pdf->SetTextColor(61, 31, 92);

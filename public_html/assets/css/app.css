@@ -769,6 +769,9 @@ body.modal-open { overflow: hidden; }
 /* Control de documentación del legajo */
 .checklist { list-style: none; margin: 10px 0 8px; padding: 0; columns: 2 240px; column-gap: 24px; }
 .checklist li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; break-inside: avoid; }
+.sig-preview { display: inline-flex; padding: 14px 22px; margin: 4px 0 12px; background: #fff; border: 1px dashed var(--line, #e4d9ea); border-radius: 12px; }
+.sig-preview img { display: block; max-height: 110px; max-width: min(320px, 100%); }
+.sig-remove { margin-top: 8px; }
 .checklist li.ok { color: var(--primary-700); }
 .checklist li.ok svg { color: #663399; }
 .checklist li.miss { color: var(--muted, #6b6475); }

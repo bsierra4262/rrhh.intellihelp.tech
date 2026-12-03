@@ -198,6 +198,53 @@ function admin_user_save(int $id = 0): void
 /**
  * Crea la carpeta del legajo electrónico de una persona en su grupo.
  */
+/**
+ * Sube (limpiando la imagen) o quita la firma manuscrita de una persona.
+ */
+function admin_user_signature(int $id): void
+{
+    require_role('hr', 'admin');
+    $me = current_user();
+    $u = row('SELECT id, name FROM users WHERE id = ?', [$id]) ?: abort(404);
+    $back = "/admin/usuarios/$id#firma";
+    $dir = STORAGE . '/firmas';
+    if (post('remove') === '1') {
+        @unlink("$dir/$id.png");
+        log_line('payslips.log', ($me['name'] ?? 'RRHH') . " quitó la firma manuscrita de {$u['name']}");
+        flash('success', 'Firma quitada. Los recibos que firme desde ahora llevan solo el texto.');
+        redirect($back);
+    }
+    $f = $_FILES['firma'] ?? null;
+    $ok = $f && $f['error'] === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']) && $f['size'] <= 8 * 1024 * 1024
+        && in_array((new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']), ['image/png', 'image/jpeg', 'image/webp'], true);
+    $png = $ok ? signature_clean((string) file_get_contents($f['tmp_name'])) : null;
+    if (!$png) {
+        flash('error', $ok ? 'No se encontró el trazo de la firma: probá con una foto más nítida, sobre papel blanco.' : 'Subí la firma en JPG, PNG o WEBP, de hasta 8 MB.');
+        redirect($back);
+    }
+    if (!is_dir($dir)) {
+        mkdir($dir, 0700, true);
+    }
+    file_put_contents("$dir/$id.png", $png);
+    log_line('payslips.log', ($me['name'] ?? 'RRHH') . " cargó la firma manuscrita de {$u['name']}");
+    flash('success', 'Firma guardada. Se agrega en los recibos que firme desde ahora.');
+    redirect($back);
+}
+
+/**
+ * Imagen de la firma manuscrita (solo para RRHH, en la ficha).
+ */
+function admin_user_signature_image(int $id): void
+{
+    require_role('hr', 'admin');
+    $file = user_signature_file($id) ?? abort(404);
+    header('Content-Type: image/png');
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    readfile($file);
+    exit;
+}
+
 function admin_user_legajo(int $id): void
 {
     require_role('hr', 'admin');
