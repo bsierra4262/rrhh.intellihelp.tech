@@ -88,6 +88,48 @@
   // Envío automático al cambiar el valor
   $$('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => el.form.submit()));
 
+  // Ingreso en dos pasos (con ITHub): primero el correo. El personal interno sigue a ITHub y las
+  // personas de otras empresas ponen su contraseña.
+  const lf = $('[data-login-step]');
+  if (lf) {
+    const email = lf.querySelector('input[name=email]');
+    const pass = lf.querySelector('[data-pass]');
+    const pin = pass.querySelector('input');
+    const hint = lf.querySelector('[data-hint-internal]');
+    const label = lf.querySelector('[data-login-btn] span');
+    const internal = '@' + lf.dataset.internal.toLowerCase();
+    const kind = () => {
+      const v = email.value.trim().toLowerCase();
+      if (v.endsWith(internal)) return 'ithub';
+      return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? 'pass' : 'none';
+    };
+    // Con el correo ya cargado (enlace de un correo o un intento fallido) se pide directo la contraseña.
+    let asked = kind() === 'pass';
+    const sync = () => {
+      const k = kind();
+      const show = k === 'pass' && asked;
+      hint.hidden = k !== 'ithub';
+      pass.hidden = !show;
+      pin.required = show;
+      label.textContent = k === 'ithub' ? 'Continuar con ITHub' : (show ? 'Iniciar sesión' : 'Continuar');
+    };
+    email.addEventListener('input', () => { if (kind() !== 'pass') asked = false; sync(); });
+    lf.addEventListener('submit', (e) => {
+      const k = kind();
+      if (k === 'ithub') {
+        e.preventDefault();
+        location.href = lf.dataset.ithub;
+      } else if (k === 'pass' && !asked) {
+        e.preventDefault();
+        asked = true;
+        sync();
+        pin.focus();
+      }
+    });
+    sync();
+    if (asked) pin.focus();
+  }
+
   // Mostrar contraseña
   $$('[data-pw]').forEach((b) => b.addEventListener('click', () => {
     const i = b.parentElement.querySelector('input');

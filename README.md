@@ -50,7 +50,7 @@ Las licencias que no requieren autorización (por ejemplo, enfermedad) se **info
 
 <p align="center"><img src="docs/screenshots/login.png" alt="Pantalla de ingreso" width="100%"></p>
 
-Con ITHub configurado, el ingreso es mixto: el personal de Intellihelp entra con la sesión única de ITHub y las personas de otras empresas, con correo y contraseña:
+Con ITHub configurado, el ingreso es mixto y empieza por el correo, como en Google o Microsoft: con un correo @intellihelp.tech el portal lleva a la sesión única de ITHub, y con el de otra empresa (por ejemplo, @strix.com.ar) pide la contraseña. Así nadie elige el acceso equivocado. Los enlaces de los correos que reciben las personas de otras empresas abren el ingreso con su correo ya completo:
 
 <p align="center"><img src="docs/screenshots/login-ithub.png" alt="Pantalla de ingreso con ITHub" width="100%"></p>
 
@@ -415,11 +415,11 @@ El portal es para personal interno y externo, así que con la sección `ithub` e
 
 | | Personal @intellihelp.tech | Personas de otras empresas |
 |---|---|---|
-| Cómo entra | «Ingresar con ITHub (personal de Intellihelp)»; si ya entró a ITHub, pasa sin ver nada | Correo y contraseña, como siempre |
+| Cómo entra | Escribe su correo y sigue a ITHub; si ya entró a ITHub, pasa sin ver nada | Escribe su correo y el portal le pide la contraseña |
 | Contraseña, «Creá tu cuenta», recupero, Google directo, cambio de contraseña, «Restablecer contraseña» | Rechazados del lado del servidor (se lo manda a ITHub) | Igual que siempre |
 | Acceso y rol | **ITHub → Permisos** (se aplica en cada ingreso) | El que le asigna RRHH en el portal |
 
-La pantalla de ingreso muestra primero el botón de ITHub y debajo el acceso para personas de otras empresas. `/ithub-login` (adonde apunta la tarjeta de ITHub) entra directo. Responsable, área, puesto y legajo se administran en el portal para todos; una persona desactivada o desafectada en el portal no entra aunque tenga permiso en ITHub. El dominio interno es `intellihelp.tech` (se puede cambiar con `'domain'` dentro de `ithub`).
+La pantalla de ingreso pide primero el correo y, según el dominio, sigue a ITHub o pide la contraseña (sin JavaScript, el servidor hace lo mismo al enviar el formulario). Si alguien de otra empresa igual intenta entrar por ITHub, el aviso le explica que ingrese con su correo y contraseña. `/ithub-login` (adonde apunta la tarjeta de ITHub) entra directo. Responsable, área, puesto y legajo se administran en el portal para todos; una persona desactivada o desafectada en el portal no entra aunque tenga permiso en ITHub. El dominio interno es `intellihelp.tech` (se puede cambiar con `'domain'` dentro de `ithub`).
 
 1. En **ITHub → Aplicaciones → Capital Humano** (`rrhh`):
 

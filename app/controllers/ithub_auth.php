@@ -56,7 +56,7 @@ function ithub_callback(): void
     }
     if (isset($_GET['error'])) {
         $fail(($_GET['error'] ?? '') === 'access_denied'
-            ? 'Tu usuario de ITHub no tiene acceso a Capital Humano. Si lo necesitás, pedíselo a RRHH o a un administrador de ITHub.'
+            ? 'ITHub es solo para cuentas @' . ithub_internal_domain() . '. Si tu correo es de otra empresa (por ejemplo, de Strix), ingresá acá con tu correo y tu contraseña. Si sos del personal de Intellihelp y no tenés acceso, pedíselo a RRHH.'
             : 'No se pudo completar el ingreso con ITHub.');
     }
 

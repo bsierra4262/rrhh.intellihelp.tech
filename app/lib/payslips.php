@@ -582,7 +582,11 @@ function payslip_notify(array $user, array $p): void
     insert('notifications', ['user_id' => $user['id'], 'request_id' => null, 'title' => mb_substr($title, 0, 200), 'body' => mb_substr(strip_tags($intro), 0, 500), 'link' => '/recibos']);
     if (!empty($user['notify_email'])) {
         $err = null;
-        $html = mail_template('Nuevo recibo de sueldo', $intro, [['Recibo', e($p['label'])], ['Empresa', 'INTELLIHELP SA']], ['Ver y firmar mi recibo', url('/recibos')]);
+        // Personas de otras empresas (no entran con ITHub): se les recuerda cómo ingresar.
+        $external = ithub_enabled() && local_login_allowed($user['email']);
+        $mailIntro = $intro . ($external ? '<br><br>Para entrar, poné tu correo (<b>' . e($user['email']) . '</b>) y tu contraseña del portal. Si no la recordás, usá «¿La olvidaste?».' : '');
+        $link = url('/recibos' . ($external ? '?correo=' . rawurlencode($user['email']) : ''));
+        $html = mail_template('Nuevo recibo de sueldo', $mailIntro, [['Recibo', e($p['label'])], ['Empresa', 'INTELLIHELP SA']], ['Ver y firmar mi recibo', $link]);
         if (!send_mail($user['email'], $title, $html, [], null, $err)) {
             log_line('payslips.log', "No se pudo avisar a {$user['email']} del recibo #{$p['id']}: $err");
         }

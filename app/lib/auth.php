@@ -78,7 +78,9 @@ function require_login(): array
     $u = current_user();
     if (!$u) {
         $_SESSION['intended'] = $_SERVER['REQUEST_URI'] ?? '/';
-        redirect('/login');
+        // Los enlaces de los correos traen el correo de la persona para completarlo en el ingreso.
+        $hint = filter_var((string) ($_GET['correo'] ?? ''), FILTER_VALIDATE_EMAIL);
+        redirect('/login' . ($hint ? '?correo=' . rawurlencode($hint) : ''));
     }
 
     return $u;

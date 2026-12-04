@@ -31,7 +31,10 @@ function login_form(): void
 function login_submit(): void
 {
     $email = mb_strtolower(post('email'));
-    deny_internal_if_ithub($email);
+    // El personal interno entra con ITHub: si llegó acá (por ejemplo, sin JavaScript), se lo manda ahí.
+    if (!local_login_allowed($email)) {
+        redirect('/ithub-login');
+    }
     if (too_many_attempts($email)) {
         flash('error', 'Demasiados intentos fallidos. Esperá 15 minutos e intentá de nuevo.');
         redirect('/login');
