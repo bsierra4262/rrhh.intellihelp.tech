@@ -50,7 +50,7 @@ Las licencias que no requieren autorización (por ejemplo, enfermedad) se **info
 
 <p align="center"><img src="docs/screenshots/login.png" alt="Pantalla de ingreso" width="100%"></p>
 
-Con ITHub configurado, el ingreso es mixto y empieza por el correo, como en Google o Microsoft: con un correo @intellihelp.tech el portal lleva a la sesión única de ITHub, y con el de otra empresa (por ejemplo, @strix.com.ar) pide la contraseña. Así nadie elige el acceso equivocado. Los enlaces de los correos que reciben las personas de otras empresas abren el ingreso con su correo ya completo:
+Con ITHub configurado, el ingreso es mixto y empieza por el correo, como en Google o Microsoft: con un correo @intellihelp.tech el portal lleva a la sesión única de ITHub, y con el de otra empresa (por ejemplo, @strix.com.ar) pide la contraseña. Así nadie elige el acceso equivocado. Los enlaces de los correos de recibos llevan directo: al personal de Intellihelp a ITHub y de vuelta al recibo, y a las personas de otras empresas al ingreso con su correo ya completo:
 
 <p align="center"><img src="docs/screenshots/login-ithub.png" alt="Pantalla de ingreso con ITHub" width="100%"></p>
 

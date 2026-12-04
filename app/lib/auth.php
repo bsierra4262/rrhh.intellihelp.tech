@@ -78,8 +78,12 @@ function require_login(): array
     $u = current_user();
     if (!$u) {
         $_SESSION['intended'] = $_SERVER['REQUEST_URI'] ?? '/';
-        // Los enlaces de los correos traen el correo de la persona para completarlo en el ingreso.
+        // Los enlaces de los correos traen el correo de la persona: el personal interno va directo a
+        // ITHub (y vuelve a esta página) y el resto llega al ingreso con su correo completo.
         $hint = filter_var((string) ($_GET['correo'] ?? ''), FILTER_VALIDATE_EMAIL);
+        if ($hint && !local_login_allowed($hint)) {
+            redirect('/ithub-login');
+        }
         redirect('/login' . ($hint ? '?correo=' . rawurlencode($hint) : ''));
     }
 
